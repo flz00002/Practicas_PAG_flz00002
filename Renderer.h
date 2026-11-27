@@ -12,6 +12,7 @@
 #include "ShaderProgram.h"
 #include "Camara.h"
 #include "Modelo.h"
+#include "Luz.h"
 
 /**
 * Espacio de nombres para las prácticas de Programación de Aplicaciones Gráficas
@@ -36,21 +37,14 @@ namespace PAG
         Camara _camara;
 
         std::vector<std::unique_ptr<Modelo>> _modelos; // Vector dinámico de modelos en la escena
+        std::vector<Luz> _luces; // Colección de fuentes luminosas de la escena
 
         bool _modoAlambre = true; // Control de renderizado en alambre para visualizar geometrías sin iluminación
 
-        /*
-        GLuint idVS = 0; // Identificador del vertex shader
-        GLuint idFS = 0; // Identificador del fragment shader
-        GLuint idSP = 0; // Identificador del shader program
-        */
-        /*
-        GLuint idVAO = 0; // Identificador del vertex array object
-        GLuint idVBO = 0; // Identificador del vertex buffer object
-        GLuint idIBO = 0; // Identificador del index buffer object
-        */
-
         float _colorBorrado[4]={0.2f,0.3f,0.3f,1.0f};
+
+        // Método auxiliar para enviar los uniforms de un modelo y dibujarlo
+        void dibujarModelos(const glm::mat4& mProyeccion, const glm::mat4& mVision);
     public:
         virtual ~Renderer ();
         static Renderer& getInstancia ();
@@ -76,6 +70,12 @@ namespace PAG
         void eliminarModelo(size_t indice); // Elimina un modelo de la escena por su índice
         void vaciarEscena(); // Borra todos los modelos
 
+        // Métodos de gestión de luces
+        void anadirLuz(const std::string& nombre, TipoLuz tipo);
+        void eliminarLuz(size_t indice);
+        std::vector<Luz>& getLuces() { return _luces; }
+        void inicializarLucesPorDefecto();
+
         std::vector<std::unique_ptr<Modelo>>& getModelos() { return _modelos; } // Getter de los modelos
         bool getModoAlambre() const { return _modoAlambre; } // Consulta del modo alambre
         void setModoAlambre(bool alambre) { _modoAlambre = alambre; } // Modificador del modo alambre
@@ -85,8 +85,6 @@ namespace PAG
         void inicializaOpenGL();
 
         Camara& getCamara() { return _camara; }
-
-        //std::string cargarArchivoTexto(const std::string& ruta);
     };
 }
 

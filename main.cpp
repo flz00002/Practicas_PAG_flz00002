@@ -18,11 +18,14 @@ static double ultimoX = 0.0, ultimoY = 0.0;
 static PAG::TipoMovimiento movimientoActivo = PAG::TipoMovimiento::ZOOM;
 
 // Buffer de caracteres estático para almacenar el nombre del shader en ImGui nativo
-static char nombreShaderBuf[256] = "pag04";
+static char nombreShaderBuf[256] = "pag05";
 
 // Buffers y estados globales para la ventana ImGui de Modelos 3D
 static char rutaModeloBuf[256] = "modelos/t-rex.obj"; // Buffer para escribir la ruta del archivo OBJ
 static int modeloSeleccionadoIndex = 0; // Índice del modelo activo para aplicar transformaciones
+
+// Índice de la luz seleccionada en ImGui
+static int luzSeleccionadaIndex = 0;
 
 // Función aux para añadir mensajes al log
 void addLog(const std::string& msg) {
@@ -232,12 +235,15 @@ int main(){
 
     try {
         PAG::Renderer::getInstancia().creaShaderProgram (nombreShaderBuf);
-        addLog("Shaders 'pag04' cargados y compilados correctamente");
+        addLog("Shaders 'pag05' cargados y compilados correctamente");
     }catch (const std::exception& e) {
         addLog("[ERROR]"+std::string(e.what()));
     }
 
     PAG::Renderer::getInstancia().anadirTrianguloProcedural("Triangulo_01");
+
+    // Inicialización de luces por defecto en la escena
+    PAG::Renderer::getInstancia().inicializarLucesPorDefecto();
 
     while ( !glfwWindowShouldClose ( window ) ){
 
@@ -435,6 +441,103 @@ int main(){
                 }
             } else {
                 ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.0f, 1.0f), "No hay modelos en la escena.");
+            }
+        }
+        ImGui::End();
+
+        // Ventana de Gestión de Fuentes Luminosas
+        ImGui::SetNextWindowPos(ImVec2(840, 10), ImGuiCond_Once);
+        ImGui::SetNextWindowSize(ImVec2(430, 550), ImGuiCond_Once);
+        if (ImGui::Begin("Iluminacion y Luces")) {
+            auto& luces = PAG::Renderer::getInstancia().getLuces();
+
+            if (ImGui::Button("+ Luz Ambiente")) {
+                PAG::Renderer::getInstancia().anadirLuz("Ambiente_" + std::to_string(luces.size() + 1), PAG::TipoLuz::AMBIENTE);
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("+ Puntual")) {
+                PAG::Renderer::getInstancia().anadirLuz("Puntual_" + std::to_string(luces.size() + 1), PAG::TipoLuz::PUNTUAL);
+            }
+            if (ImGui::Button("+ Direccional")) {
+                PAG::Renderer::getInstancia().anadirLuz("Direccional_" + std::to_string(luces.size() + 1), PAG::TipoLuz::DIRECCIONAL);
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("+ Foco")) {
+                PAG::Renderer::getInstancia().anadirLuz("Foco_" + std::to_string(luces.size() + 1), PAG::TipoLuz::FOCO);
+            }
+
+            ImGui::Separator();
+
+            if (!luces.empty()) {
+                if (luzSeleccionadaIndex >= static_cast<int>(luces.size())) {
+                    luzSeleccionadaIndex = static_cast<int>(luces.size()) - 1;
+                }
+
+                std::vector<std::string> nombresLuces;
+                std::vector<const char*> lucesPtr;
+                for (size_t i = 0; i < luces.size(); ++i) {
+                    nombresLuces.push_back("[" + std::to_string(i) + "] " + luces[i].getNombre());
+                }
+                for (const auto& n : nombresLuces) lucesPtr.push_back(n.c_str());
+
+                ImGui::Combo("Luz Activa", &luzSeleccionadaIndex, lucesPtr.data(), static_cast<int>(lucesPtr.size()));
+                ImGui::SameLine();
+                if (ImGui::Button("Eliminar Luz")) {
+                    PAG::Renderer::getInstancia().eliminarLuz(luzSeleccionadaIndex);
+                    if (luzSeleccionadaIndex > 0) luzSeleccionadaIndex--;
+                }
+
+                if (!luces.empty() && luzSeleccionadaIndex < static_cast<int>(luces.size())) {
+                    PAG::Luz& luzActual = luces[luzSeleccionadaIndex];
+
+                    bool encendida = luzActual.isActiva();
+                    if (ImGui::Checkbox("Luz Encendida", &encendida)) {
+                        luzActual.setActiva(encendida);
+                    }
+
+                    // Selector dinámico del tipo de luz (conserva el resto de parámetros)
+                    const char* tiposLuzStr[] = { "Ambiente", "Puntual", "Direccional", "Foco" };
+                    int tipoInt = static_cast<int>(luzActual.getTipo());
+                    if (ImGui::Combo("Tipo de Luz", &tipoInt, tiposLuzStr, IM_ARRAYSIZE(tiposLuzStr))) {
+                        luzActual.setTipo(static_cast<PAG::TipoLuz>(tipoInt));
+                    }
+
+                    ImGui::Separator();
+
+                    // Controles adaptativos según el tipo de luz
+                    PAG::TipoLuz tipo = luzActual.getTipo();
+
+                    if (tipo == PAG::TipoLuz::AMBIENTE) {
+                        glm::vec3 ia = luzActual.getIa();
+                        if (ImGui::ColorEdit3("Color Ambiente (Ia)", &ia.x)) luzActual.setIa(ia);
+                    } else {
+                        glm::vec3 id = luzActual.getId();
+                        if (ImGui::ColorEdit3("Color Difuso (Id)", &id.x)) luzActual.setId(id);
+
+                        glm::vec3 is = luzActual.getIs();
+                        if (ImGui::ColorEdit3("Color Especular (Is)", &is.x)) luzActual.setIs(is);
+                    }
+
+                    if (tipo == PAG::TipoLuz::PUNTUAL || tipo == PAG::TipoLuz::FOCO) {
+                        glm::vec3 pos = luzActual.getPosicion();
+                        if (ImGui::DragFloat3("Posicion (p)", &pos.x, 0.1f)) luzActual.setPosicion(pos);
+                    }
+
+                    if (tipo == PAG::TipoLuz::DIRECCIONAL || tipo == PAG::TipoLuz::FOCO) {
+                        glm::vec3 dir = luzActual.getDireccion();
+                        if (ImGui::DragFloat3("Direccion (d)", &dir.x, 0.05f)) luzActual.setDireccion(dir);
+                    }
+
+                    if (tipo == PAG::TipoLuz::FOCO) {
+                        float gamma = luzActual.getGamma();
+                        if (ImGui::SliderFloat("Apertura Cono (gamma)", &gamma, 1.0f, 89.0f)) luzActual.setGamma(gamma);
+
+                        float s = luzActual.getS();
+                        if (ImGui::SliderFloat("Suavizado Borde (s)", &s, 1.0f, 128.0f)) luzActual.setS(s);
+                    }
+                }
+            } else {
+                ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.0f, 1.0f), "No hay luces configuradas en la escena.");
             }
         }
         ImGui::End();
