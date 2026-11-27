@@ -527,3 +527,61 @@ classDiagram
     Renderer "1" *-- "*" Modelo : contiene colección
     Modelo "1" *-- "1" Material : posee
 ```
+
+# Práctica 8: Iluminación y Sombreado
+
+## Decisiones de Diseño
+
+En esta práctica se ha ampliado el motor gráfico para dar soporte a cuatro modelos de iluminación (Ambiente, Puntual, Direccional y Foco) aplicando reflexión de Phong en el espacio de visión y renderizado multipasada mediante mezcla (blending).
+
+### 1. Clase Única `Luz` y Enumeración `TipoLuz`
+* **Diseño desacoplado y flexible:** Para facilitar el cambio dinámico de tipo de fuente luminosa desde la interfaz sin perder los parámetros configurados previamente por el usuario (como la posición al alternar entre luz puntual y foco, o la dirección entre direccional y foco), se ha optado por una clase única `Luz` acompañada del enumerado `TipoLuz` (`AMBIENTE`, `PUNTUAL`, `DIRECCIONAL`, `FOCO`).
+* **Gestión de memoria:** La clase `Luz` encapsula sus propiedades mediante tipos valor estándar (`std::string`, `glm::vec3`, `float`, `bool`) con constructores de copia y operadores de asignación por defecto seguros, almacenándose en un `std::vector<Luz>` gestionado por el `Renderer`.
+
+### 2. Normales por Vértice Entrelazadas en el VAO
+* Para calcular la reflexión difusa y especular en los shaders, se ha modificado la clase `Modelo` para incorporar los vectores normales en el VBO de forma entrelazada junto a las coordenadas de posición (`location = 0` para posición y `location = 1` para normal, con un *stride* de `6 * sizeof(GLfloat)`).
+* En la carga de mallas externas mediante **Assimp**, se utiliza el flag `aiProcess_GenSmoothNormals` para asegurar que todos los vértices dispongan de normales suavizadas válidas. En el triángulo procedural también se ha añadido su normal correspondiente.
+
+### 3. Transformación al Espacio de Visión
+* Todos los cálculos de iluminación en los shaders (`pag05-vs.glsl` y `pag05-fs.glsl`) se realizan en el **espacio de visión**:
+    * **En el Vertex Shader:** Las posiciones de los vértices se transforman mediante la matriz `mModelView` ($V \times M$) y las normales mediante la matriz normal `mNormal` ($((V \times M)^{-1})^T$) para evitar deformaciones ante escalados no uniformes.
+    * **En CPU (`Renderer`):** Antes de enviar las propiedades de cada luz al shader, su posición (`uPosLuz`) se multiplica por la matriz de visión `mVision` como punto ($w = 1.0$) y su dirección (`uDirLuz`) se transforma como vector ($w = 0.0$) y se normaliza.
+
+### 4. Subrutinas GLSL y Rendering Multipasada con Blending
+* **Subrutinas en el Fragment Shader:** En `pag05-fs.glsl` se han definido implementaciones de subrutina independientes para cada modelo luminoso (`luzAmbiente`, `luzPuntual`, `luzDireccional` y `luzFoco`), manteniendo `colorRojo` para el modo alambre y evitando estructuras condicionales por tipo de luz dentro del shader.
+* **Acumulación multipasada:** En la inicialización de OpenGL se activa el modo de mezcla (`glEnable(GL_BLEND)`) y se configura el test de profundidad con comparación menor o igual (`glDepthFunc(GL_LEQUAL)`) para permitir redibujar los fragmentos visibles en pasadas sucesivas.
+* **Orden de mezcla en `Renderer::refrescar()`:**
+    1. Para la **primera luz activa** de la escena se configura `glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)`, sobrescribiendo el búfer de color.
+    2. Para la **segunda luz activa y siguientes** se cambia a `glBlendFunc(GL_SRC_ALPHA, GL_ONE)`, sumando aditivamente la contribución luminosa de cada fuente sobre el resultado acumulado.
+* **Retrocompatibilidad:** Se ha mantenido la detección dinámica de subrutinas en `ShaderProgram` para que la aplicación siga funcionando correctamente si el usuario carga shaders de prácticas anteriores (`pag03` o `pag04`).
+
+---
+
+## Manual de Usuario
+
+### 1. Preparación de la Escena
+1. Al iniciar la aplicación, los shaders `pag05` y tres luces de demostración (`Luz_Ambiente`, `Luz_Puntual_Izq` y `Luz_Direccional_Der`) se cargan automáticamente.
+2. En la ventana **Modelos 3D y Materiales**, desmarca la casilla **Modo Alambre (Wireframe)** para activar el sombreado sólido con iluminación.
+3. Carga un modelo tridimensional con volumen (por ejemplo, `modelos/t-rex.obj`) pulsando **Cargar OBJ** y elimina el triángulo inicial si deseas observar mejor los reflejos especulares.
+
+### 2. Ventana Iluminación y Luces
+* **Creación de fuentes luminosas:** Utiliza los botones superiores (**+ Luz Ambiente**, **+ Puntual**, **+ Direccional**, **+ Foco**) para añadir nuevas luces a la escena.
+* **Selección y control de estado:**
+    * El desplegable **Luz Activa** permite elegir la fuente a editar o eliminarla mediante **Eliminar Luz**.
+    * La casilla **Luz Encendida** activa o desactiva individualmente la pasada de renderizado de esa luz.
+    * El desplegable **Tipo de Luz** permite cambiar el comportamiento de la luz seleccionada en tiempo real.
+* **Parámetros configurables según el tipo de luz:**
+    * **Luz Ambiente:** Selector de color para la intensidad ambiente (`Ia`).
+    * **Luz Puntual:** Selectores de color difuso (`Id`) y especular (`Is`), y control numérico para la posición 3D (`p`).
+    * **Luz Direccional:** Selectores de color difuso (`Id`) y especular (`Is`), y vector de dirección (`d`, definido desde la fuente hacia la escena).
+    * **Foco de Luz:** Combina los controles de posición (`p`), dirección (`d`), colores (`Id`, `Is`), un deslizador para el **ángulo de apertura del cono (`gamma`)** y otro para el **exponente de suavizado de bordes (`s`)**.
+
+### 3. Ajuste de Materiales y Cámara
+* En **Modelos 3D y Materiales** -> **Propiedades del Material**, ajusta `Ka`, `Kd`, `Ks` y el exponente `Shininess` para observar cómo responde la superficie ante las distintas fuentes de luz.
+* Utiliza el ratón en modo **Orbit** o **Pan** desde la ventana **Camera** para comprobar que las luces permanecen fijas en el espacio de la escena mientras la cámara se desplaza.
+
+---
+
+## Diagrama de Clases UML
+
+![Diagrama de clases UML - Practica 8](uml_practica8.png)
