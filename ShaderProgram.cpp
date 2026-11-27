@@ -132,4 +132,25 @@ namespace PAG {
             glUniformSubroutinesuiv(shaderType, 1, &index);
         }
     }
+
+    // Paso de uniforms escalares float
+    void ShaderProgram::setUniform(const std::string& nombre, float valor) {
+        if (idSP != 0) {
+            GLint location = glGetUniformLocation(idSP, nombre.c_str());
+            if (location != -1) {
+                glUniform1f(location, valor);
+            }
+        }
+    }
+
+    // Comprobación de existencia de subrutina (para retrocompatibilidad con pag04)
+    bool ShaderProgram::existeSubrutina(GLenum shaderType, const std::string& nombreSubrutina) const {
+        if (idSP == 0) return false;
+        GLint numSubrutinas = 0;
+        glGetProgramStageiv(idSP, shaderType, GL_ACTIVE_SUBROUTINE_UNIFORMS, &numSubrutinas);
+        if (numSubrutinas <= 0) return false;
+
+        GLuint index = glGetSubroutineIndex(idSP, shaderType, nombreSubrutina.c_str());
+        return index != GL_INVALID_INDEX;
+    }
 }
