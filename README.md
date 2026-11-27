@@ -580,7 +580,7 @@ En esta práctica se ha ampliado el motor gráfico para dar soporte a cuatro mod
 * En **Modelos 3D y Materiales** -> **Propiedades del Material**, ajusta `Ka`, `Kd`, `Ks` y el exponente `Shininess` para observar cómo responde la superficie ante las distintas fuentes de luz.
 * Utiliza el ratón en modo **Orbit** o **Pan** desde la ventana **Camera** para comprobar que las luces permanecen fijas en el espacio de la escena mientras la cámara se desplaza.
 
----
+----
 
 ## Diagrama de Clases UML
 
