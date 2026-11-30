@@ -7,14 +7,14 @@ set(CMAKE_CXX_STANDARD 20)
 file( GLOB GLAD_FILES GLAD/src/*.c ) # Código fuente de GLAD
 file( GLOB MY_FILES *.cpp ) # Código fuente de tu proyecto
 file( GLOB IMGUI_FILES imgui/src/*.cpp)
+file( GLOB LODEPNG_FILES lodepng/*.cpp)
 
 # Comentario para probar si funciona commit y push
 
 add_executable(${PROJECT_NAME} ${MY_FILES}
                                ${GLAD_FILES}
-                               ${IMGUI_FILES}
-        Luz.cpp
-        Luz.h)
+                               ${LODEPNG_FILES}
+                               ${IMGUI_FILES})
 
 find_package(OpenGL REQUIRED)
 find_package(glfw3 CONFIG REQUIRED)
