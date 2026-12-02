@@ -10,6 +10,8 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <string>
 #include <vector>
+#include <memory>
+#include "Textura.h"
 
 namespace PAG {
     /**
@@ -20,6 +22,7 @@ namespace PAG {
         glm::vec3 Kd = glm::vec3(0.8f, 0.4f, 0.2f); ///< Color difuso
         glm::vec3 Ks = glm::vec3(1.0f);           ///< Color especular
         float shininess = 32.0f;                  ///< Exponente especular
+        std::shared_ptr<Textura> textura = nullptr; ///< Textura difusa opcional
     };
 
     /**
@@ -50,6 +53,9 @@ namespace PAG {
         void creaTrianguloProcedural();
         void cargarOBJ(const std::string& rutaArchivo);
         void dibujar() const;
+
+        void asignarTextura(const std::shared_ptr<Textura>& tex) { _material.textura = tex; }
+        bool tieneTextura() const { return _material.textura != nullptr && _material.textura->getId() != 0; }
 
         glm::mat4 getMatrizModelado() const;
 

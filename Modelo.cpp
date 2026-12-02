@@ -27,11 +27,11 @@ namespace PAG {
     void Modelo::creaTrianguloProcedural() {
         purgar();
 
-        // Vértices entrelazados con posición (x,y,z) y normal (nx,ny,nz)
+        // Vértices entrelazados: posición (3) + normal (3) + texCoords (2)
         GLfloat vertices[] = {
-            -0.5f, -0.5f, 0.0f,   0.0f, 0.0f, 1.0f,
-             0.5f, -0.5f, 0.0f,   0.0f, 0.0f, 1.0f,
-             0.0f,  0.5f, 0.0f,   0.0f, 0.0f, 1.0f
+            -0.5f, -0.5f, 0.0f,   0.0f, 0.0f, 1.0f,   0.0f, 0.0f,
+             0.5f, -0.5f, 0.0f,   0.0f, 0.0f, 1.0f,   1.0f, 0.0f,
+             0.0f,  0.5f, 0.0f,   0.0f, 0.0f, 1.0f,   0.5f, 1.0f
         };
         GLuint indices[] = { 0, 1, 2 };
         _numIndices = 3;
@@ -43,11 +43,14 @@ namespace PAG {
         glBindBuffer(GL_ARRAY_BUFFER, _idVBO);
         glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
 
-        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(GLfloat), (void*)0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(GLfloat), (void*)0);
         glEnableVertexAttribArray(0);
 
-        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(GLfloat), (void*)(3 * sizeof(GLfloat)));
+        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(GLfloat), (void*)(3 * sizeof(GLfloat)));
         glEnableVertexAttribArray(1);
+
+        glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 8 * sizeof(GLfloat), (void*)(6 * sizeof(GLfloat)));
+        glEnableVertexAttribArray(2);
 
         glGenBuffers(1, &_idIBO);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _idIBO);
@@ -93,6 +96,14 @@ namespace PAG {
                     vboData.push_back(1.0f);
                     vboData.push_back(0.0f);
                 }
+
+                if (malla->mTextureCoords[0]) {
+                    vboData.push_back(malla->mTextureCoords[0][i].x);
+                    vboData.push_back(malla->mTextureCoords[0][i].y);
+                } else {
+                    vboData.push_back(0.0f);
+                    vboData.push_back(0.0f);
+                }
             }
 
             for (unsigned int f = 0; f < malla->mNumFaces; ++f) {
@@ -113,11 +124,14 @@ namespace PAG {
         glBindBuffer(GL_ARRAY_BUFFER, _idVBO);
         glBufferData(GL_ARRAY_BUFFER, vboData.size() * sizeof(GLfloat), vboData.data(), GL_STATIC_DRAW);
 
-        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(GLfloat), (void*)0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(GLfloat), (void*)0);
         glEnableVertexAttribArray(0);
 
-        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(GLfloat), (void*)(3 * sizeof(GLfloat)));
+        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(GLfloat), (void*)(3 * sizeof(GLfloat)));
         glEnableVertexAttribArray(1);
+
+        glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 8 * sizeof(GLfloat), (void*)(6 * sizeof(GLfloat)));
+        glEnableVertexAttribArray(2);
 
         glGenBuffers(1, &_idIBO);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _idIBO);
