@@ -585,3 +585,192 @@ En esta práctica se ha ampliado el motor gráfico para dar soporte a cuatro mod
 ## Diagrama de Clases UML
 
 ![Diagrama de clases UML - Practica 8](uml_practica8.png)
+
+---
+
+# Práctica 9: Texturas
+
+## Decisiones de Diseño
+
+En esta práctica se ha incorporado el soporte para texturas bidimensionales en formato PNG, integrándolas tanto en la estructura de datos de los modelos como en el pipeline de sombreado mediante múltiples subrutinas simultáneas en GLSL.
+
+### 1. Encapsulación de Texturas y Carga con LodePNG (`Textura`)
+* **Gestión de recursos OpenGL:** Se ha creado la clase `Textura` encargada de encapsular el identificador de textura (`GLuint`), sus dimensiones y la ruta del fichero cargado. Para evitar duplicidades o liberaciones prematuras de memoria en GPU, se han eliminado los constructores de copia superficial y se gestionan las instancias mediante punteros inteligentes (`std::shared_ptr<Textura>`).
+* **Inversión vertical de coordenadas:** Dado que el formato PNG almacena el origen de coordenadas ($Y=0$) en la esquina superior izquierda mientras que OpenGL sitúa el origen en la esquina inferior izquierda, durante la carga con **LodePNG** se invierten las filas de píxeles en memoria mediante `std::memcpy` antes de transferir los datos a la GPU con `glTexImage2D`.
+* **Parámetros de muestreo:** Se ha configurado repetición de coordenadas (`GL_REPEAT`) en ambos ejes ($S$ y $T$) y filtrado trilineal con generación automática de mipmaps (`GL_LINEAR_MIPMAP_LINEAR` para minificación y `GL_LINEAR` para magnificación).
+
+### 2. Biblioteca Centralizada e Integración con Materiales
+* **Biblioteca en el `Renderer`:** El `Renderer` actúa como gestor central manteniendo un contenedor `std::vector<std::shared_ptr<Textura>> _texturas` con todas las imágenes cargadas en memoria. Esto permite reutilizar una misma textura en varios modelos simultáneamente sin duplicar memoria en la tarjeta gráfica.
+* **Asociación opcional en `Material`:** La estructura `Material` de cada `Modelo` incorpora un `std::shared_ptr<Textura>` inicializado a `nullptr`. De este modo, cada objeto de la escena puede tener o no una textura asignada de forma independiente.
+
+### 3. Coordenadas de Textura en VAO y Carga con Assimp
+* **Estructura de vértices entrelazada:** Se ha ampliado el VBO de la clase `Modelo` de 6 a **8 valores `GLfloat` por vértice**: posición $(x, y, z)$ en `location = 0`, normal $(n_x, n_y, n_z)$ en `location = 1` y coordenadas de textura $(u, v)$ en `location = 2`.
+* **Extracción desde mallas externas:** En `Modelo::cargarOBJ`, se extraen las coordenadas del primer canal de textura de Assimp (`malla->mTextureCoords[0]`), asignando $(0.0, 0.0)$ por defecto si la malla importada carece de mapeado UV. También se han añadido coordenadas UV al triángulo procedural.
+
+### 4. Múltiples Subrutinas Simultáneas en GLSL (`pag06`)
+* **Desacoplamiento de color base e iluminación:** En el nuevo fragment shader `pag06-fs.glsl` se han definido dos familias de subrutinas independientes:
+    * `uniformEleccionColor` (`elegirColor`): selecciona el color de partida del fragmento mediante `colorMaterial` (usa `uKd`) o `colorTextura` (muestrea el `sampler2D` `uMuestreador` en la unidad de textura `0`).
+    * `uniformCalculoColor` (`calcularColor`): recibe el color base anterior y aplica el modelo de sombreado correspondiente a la pasada actual (`colorAlambre`, `luzAmbiente`, `luzPuntual`, `luzDireccional` o `luzFoco`).
+* **Resolución dinámica de índices:** En `ShaderProgram::activarMultiplesSubrutinas`, se consulta en tiempo de ejecución el número total de subrutinas activas (`GL_ACTIVE_SUBROUTINE_UNIFORMS`) y la posición exacta de cada uniform (`glGetSubroutineUniformLocation`) para rellenar el vector de índices que recibe `glUniformSubroutinesuiv`.
+* **Retrocompatibilidad:** El `Renderer` verifica dinámicamente si el shader activo dispone de `colorTextura`, permitiendo seguir cargando y ejecutando shaders de prácticas anteriores (`pag05`, `pag04` y `pag03`).
+
+---
+
+## Manual de Usuario
+
+### 1. Modos de Visualización
+En la ventana **Modelos 3D y Materiales**, el desplegable **Modo Visualizacion** permite alternar en tiempo real entre tres estados:
+* **Alambre (Wireframe):** Dibuja únicamente las aristas de las mallas en color rojo.
+* **Solido (Solo Material):** Renderiza las superficies iluminadas utilizando exclusivamente los colores del material (`Ka`, `Kd`, `Ks`), ignorando las texturas asignadas.
+* **Solido con Texturas:** Renderiza los modelos aplicando su textura PNG si tienen una asignada, o su color difuso `Kd` en caso contrario.
+
+### 2. Carga y Asignación de Texturas PNG
+1. **Cargar imagen a la biblioteca:** En la ventana **Gestor de Texturas (PNG)**, introduce la ruta relativa del archivo (por ejemplo, `texturas/madera.png`) y pulsa **Cargar PNG**. Si ocurre algún error de lectura, se mostrará en la ventana **Mensajes**.
+2. **Asignar textura a un modelo:** En **Modelos 3D y Materiales**, selecciona el objeto deseado en **Modelo Activo**, despliega el apartado **Textura del Modelo**, elige la imagen en **Biblioteca PNG** y pulsa **Aplicar**.
+3. **Eliminar textura de un modelo:** Desde el mismo apartado **Textura del Modelo**, pulsa **Quitar Textura del Modelo** para que vuelva a dibujarse con su color difuso.
+
+---
+
+## Diagrama de Clases UML
+```mermaid
+classDiagram
+    class Renderer {
+        -static Renderer* instancia
+        -ShaderProgram _shaderProgram
+        -Camara _camara
+        -vector~unique_ptr~Modelo~~ _modelos
+        -vector~Luz~ _luces
+        -vector~shared_ptr~Textura~~ _texturas
+        -bool _modoAlambre
+        -bool _usarTexturas
+        -float _colorBorrado[4]
+        -dibujarModelos(mProyeccion, mVision, subrutinaCalculo) void
+        +static Renderer& getInstancia()
+        +refrescar() void
+        +setViewport(width, height) void
+        +creaShaderProgram(nombreBase) void
+        +cargarModeloOBJ(ruta, nombre) void
+        +anadirTrianguloProcedural(nombre) void
+        +eliminarModelo(indice) void
+        +anadirLuz(nombre, tipo) void
+        +eliminarLuz(indice) void
+        +inicializarLucesPorDefecto() void
+        +cargarTextura(rutaArchivo) void
+        +asignarTexturaAModelo(indiceModelo, indiceTextura) void
+        +getTexturas() vector~shared_ptr~Textura~~&
+        +getUsarTexturas() bool
+        +setUsarTexturas(usar) void
+        +getModelos() vector~unique_ptr~Modelo~~&
+        +getLuces() vector~Luz~&
+        +getCamara() Camara&
+    }
+
+    class Textura {
+        -GLuint _idTextura
+        -string _ruta
+        -unsigned _ancho
+        -unsigned _alto
+        -purgar() void
+        +Textura()
+        +Textura(rutaArchivo)
+        +~Textura()
+        +cargarPNG(rutaArchivo) void
+        +activar(unidadTextura) const void
+        +getId() const GLuint
+        +getRuta() const string&
+        +getAncho() const unsigned
+        +getAlto() const unsigned
+    }
+
+    class Material {
+        +vec3 Ka
+        +vec3 Kd
+        +vec3 Ks
+        +float shininess
+        +shared_ptr~Textura~ textura
+    }
+
+    class Modelo {
+        -GLuint _idVAO
+        -GLuint _idVBO
+        -GLuint _idIBO
+        -GLsizei _numIndices
+        -string _nombre
+        -Material _material
+        -vec3 _posicion
+        -vec3 _rotacion
+        -vec3 _escala
+        +cargarOBJ(ruta) void
+        +creaTrianguloProcedural() void
+        +dibujar() const void
+        +asignarTextura(tex) void
+        +tieneTextura() const bool
+        +getMatrizModelado() mat4
+        +getMaterial() Material&
+        +setMaterial(mat) void
+    }
+
+    class TipoLuz {
+        <<enumeration>>
+        AMBIENTE
+        PUNTUAL
+        DIRECCIONAL
+        FOCO
+    }
+
+    class Luz {
+        -string _nombre
+        -TipoLuz _tipo
+        -bool _activa
+        -vec3 _Ia
+        -vec3 _Id
+        -vec3 _Is
+        -vec3 _posicion
+        -vec3 _direccion
+        -float _gamma
+        -float _s
+        +Luz(nombre, tipo)
+        +getTipo() TipoLuz
+        +setTipo(tipo) void
+        +isActiva() bool
+        +setActiva(activa) void
+    }
+
+    class Camara {
+        -vec3 _posicion
+        -vec3 _centro
+        -vec3 _arriba
+        -float _fovy
+        -float _aspectRatio
+        +getMatrizVision() mat4
+        +getMatrizProyeccion() mat4
+        +pan(angulo) void
+        +tilt(angulo) void
+        +dolly(dx, dy) void
+        +crane(dy) void
+        +orbit(dPitch, dYaw) void
+        +zoom(delta) void
+    }
+
+    class ShaderProgram {
+        -GLuint idSP
+        +compilarYEnlazar(nombreBase) void
+        +activar() const void
+        +purgar() void
+        +setUniform(nombre, matriz) void
+        +setUniform(nombre, vector) void
+        +setUniform(nombre, valorFloat) void
+        +setUniform(nombre, valorInt) void
+        +activarSubrutina(shaderType, nombreSubrutina) const void
+        +activarMultiplesSubrutinas(shaderType, asignaciones) const void
+        +existeSubrutina(shaderType, nombreSubrutina) const bool
+    }
+
+    Renderer "1" *-- "1" ShaderProgram : gestiona
+    Renderer "1" *-- "1" Camara : contiene
+    Renderer "1" *-- "*" Modelo : contiene
+    Renderer "1" *-- "*" Luz : gestiona
+    Renderer "1" o-- "*" Textura : almacena en biblioteca
+    Modelo "1" *-- "1" Material : posee
+    Material "1" o-- "0..1" Textura : referencia
+    Luz --> TipoLuz : utiliza
