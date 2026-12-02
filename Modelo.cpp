@@ -77,7 +77,7 @@ namespace PAG {
 
         GLuint numVerticesAcumulados = 0;
 
-        // Recorremos todas las mallas contenidas en la escena importada
+        // Recorremos todas las mallas contenidas en la escena importada.
         for (unsigned int m = 0; m < escena->mNumMeshes; ++m) {
             aiMesh* malla = escena->mMeshes[m];
 
