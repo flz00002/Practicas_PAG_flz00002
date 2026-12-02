@@ -153,4 +153,43 @@ namespace PAG {
         GLuint index = glGetSubroutineIndex(idSP, shaderType, nombreSubrutina.c_str());
         return index != GL_INVALID_INDEX;
     }
+
+    // Paso de uniforms enteros
+    void ShaderProgram::setUniform(const std::string& nombre, int valor) {
+        if (idSP != 0) {
+            GLint location = glGetUniformLocation(idSP, nombre.c_str());
+            if (location != -1) {
+                glUniform1i(location, valor);
+            }
+        }
+    }
+
+    // Selección simultánea de múltiples subrutinas
+    void ShaderProgram::activarMultiplesSubrutinas(GLenum shaderType, const std::vector<std::pair<std::string, std::string>>& asignaciones) const {
+        if (idSP == 0) return;
+
+        GLint tam = 0;
+        glGetProgramStageiv(idSP, shaderType, GL_ACTIVE_SUBROUTINE_UNIFORMS, &tam);
+        if (tam <= 0) return;
+
+        std::vector<GLuint> indices(tam, 0);
+
+        for (const auto& par : asignaciones) {
+            GLint posUniform = glGetSubroutineUniformLocation(idSP, shaderType, par.first.c_str());
+            if (posUniform == -1) {
+                throw std::runtime_error("No se ha podido localizar el uniform de subrutina: " + par.first);
+            }
+
+            GLuint aux = glGetSubroutineIndex(idSP, shaderType, par.second.c_str());
+            if (aux == GL_INVALID_INDEX) {
+                throw std::runtime_error("No se ha podido localizar la implementacion de subrutina: " + par.second);
+            }
+
+            if (posUniform >= 0 && posUniform < tam) {
+                indices[posUniform] = aux;
+            }
+        }
+
+        glUniformSubroutinesuiv(shaderType, tam, indices.data());
+    }
 }

@@ -28,9 +28,12 @@ namespace PAG {
         void setUniform(const std::string& nombre, const glm::mat4& matriz);
         void setUniform(const std::string& nombre, const glm::vec3& vector);
         void setUniform(const std::string& nombre, float valor);
+        void setUniform(const std::string& nombre, int valor);
 
         // Selección de subrutinas GLSL en tiempo de ejecución
         void activarSubrutina(GLenum shaderType, const std::string& nombreSubrutina) const;
+        // Gestión de múltiples subrutinas simultáneas en un mismo shader
+        void activarMultiplesSubrutinas(GLenum shaderType, const std::vector<std::pair<std::string, std::string>>& asignaciones) const;
         bool existeSubrutina(GLenum shaderType, const std::string& nombreSubrutina) const;
 
         GLuint getId() const { return idSP; }
