@@ -18,6 +18,7 @@ namespace PAG
     Renderer::~Renderer () {
         _modelos.clear(); // Se destruyen automáticamente todos los objetos Modelo al salir
         _luces.clear();
+        _texturas.clear();
     }
     /**
     * Consulta del objeto único de la clase
@@ -32,7 +33,9 @@ namespace PAG
     }
 
     // Dibuja todos los modelos enviando matrices (Espacio de Visión) y material completo
-    void Renderer::dibujarModelos(const glm::mat4& mProyeccion, const glm::mat4& mVision) {
+    void Renderer::dibujarModelos(const glm::mat4& mProyeccion, const glm::mat4& mVision, const std::string& subrutinaCalculo) {
+        bool soportaTexturas = _shaderProgram.existeSubrutina(GL_FRAGMENT_SHADER, "colorTextura");
+
         for (const auto& modelo : _modelos) {
             glm::mat4 mModel     = modelo->getMatrizModelado();
             glm::mat4 mModelView = mVision * mModel;
@@ -49,6 +52,21 @@ namespace PAG
             _shaderProgram.setUniform("uKs", mat.Ks);
             _shaderProgram.setUniform("uShininess", mat.shininess);
 
+            if (soportaTexturas && !subrutinaCalculo.empty()) {
+                bool aplicarTex = _usarTexturas && modelo->tieneTextura();
+                std::string subrutinaColor = aplicarTex ? "colorTextura" : "colorMaterial";
+
+                if (aplicarTex) {
+                    mat.textura->activar(0);
+                    _shaderProgram.setUniform("uMuestreador", 0);
+                }
+
+                _shaderProgram.activarMultiplesSubrutinas(GL_FRAGMENT_SHADER, {
+                    {"uniformEleccionColor", subrutinaColor},
+                    {"uniformCalculoColor",  subrutinaCalculo}
+                });
+            }
+
             modelo->dibujar();
         }
     }
@@ -63,6 +81,8 @@ namespace PAG
 
         glm::mat4 mProyeccion = _camara.getMatrizProyeccion();
         glm::mat4 mVision     = _camara.getMatrizVision();
+
+        bool soportaTexturas = _shaderProgram.existeSubrutina(GL_FRAGMENT_SHADER, "colorTextura");
 
         // Modo Alambre: 1 sola pasada con subrutina colorRojo
         if (_modoAlambre) {
@@ -98,14 +118,18 @@ namespace PAG
                 glBlendFunc(GL_SRC_ALPHA, GL_ONE);
             }
 
+            std::string subrutinaLuz;
+
             // Selección de subrutina y envío de parámetros de la luz en espacio de visión
             switch (luz.getTipo()) {
                 case TipoLuz::AMBIENTE:
+                    subrutinaLuz = "luzAmbiente";
                     _shaderProgram.activarSubrutina(GL_FRAGMENT_SHADER, "luzAmbiente");
                     _shaderProgram.setUniform("uIa", luz.getIa());
                     break;
 
                 case TipoLuz::PUNTUAL: {
+                    subrutinaLuz = "luzPuntual";
                     _shaderProgram.activarSubrutina(GL_FRAGMENT_SHADER, "luzPuntual");
                     _shaderProgram.setUniform("uId", luz.getId());
                     _shaderProgram.setUniform("uIs", luz.getIs());
@@ -115,6 +139,7 @@ namespace PAG
                 }
 
                 case TipoLuz::DIRECCIONAL: {
+                    subrutinaLuz = "luzDireccional";
                     _shaderProgram.activarSubrutina(GL_FRAGMENT_SHADER, "luzDireccional");
                     _shaderProgram.setUniform("uId", luz.getId());
                     _shaderProgram.setUniform("uIs", luz.getIs());
@@ -124,6 +149,7 @@ namespace PAG
                 }
 
                 case TipoLuz::FOCO: {
+                    subrutinaLuz = "luzFoco";
                     _shaderProgram.activarSubrutina(GL_FRAGMENT_SHADER, "luzFoco");
                     _shaderProgram.setUniform("uId", luz.getId());
                     _shaderProgram.setUniform("uIs", luz.getIs());
@@ -137,15 +163,20 @@ namespace PAG
                 }
             }
 
-            dibujarModelos(mProyeccion, mVision);
+            if (!soportaTexturas) {
+                _shaderProgram.activarSubrutina(GL_FRAGMENT_SHADER, subrutinaLuz);
+            }
+            dibujarModelos(mProyeccion, mVision, subrutinaLuz);
         }
 
         // Si todas las luces están apagadas, dibujamos una pasada ambiente negra para no ocultar la geometría
         if (esPrimeraLuz) {
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-            _shaderProgram.activarSubrutina(GL_FRAGMENT_SHADER, "luzAmbiente");
             _shaderProgram.setUniform("uIa", glm::vec3(0.0f));
-            dibujarModelos(mProyeccion, mVision);
+            if (!soportaTexturas) {
+                _shaderProgram.activarSubrutina(GL_FRAGMENT_SHADER, "luzAmbiente");
+            }
+            dibujarModelos(mProyeccion, mVision, "luzAmbiente");
         }
     }
 
@@ -256,6 +287,23 @@ namespace PAG
         luzDir.setId(glm::vec3(0.3f, 0.5f, 0.9f));
         luzDir.setIs(glm::vec3(0.5f, 0.7f, 1.0f));
         _luces.push_back(luzDir);
+    }
+
+    // Carga de imagen PNG y almacenamiento en la biblioteca de texturas
+    void PAG::Renderer::cargarTextura(const std::string& rutaArchivo) {
+        auto tex = std::make_shared<Textura>(rutaArchivo);
+        _texturas.push_back(tex);
+    }
+
+    // Vincula una textura de la biblioteca (o nullptr si indiceTextura < 0) al modelo indicado
+    void PAG::Renderer::asignarTexturaAModelo(size_t indiceModelo, int indiceTextura) {
+        if (indiceModelo >= _modelos.size()) return;
+
+        if (indiceTextura < 0 || indiceTextura >= static_cast<int>(_texturas.size())) {
+            _modelos[indiceModelo]->asignarTextura(nullptr);
+        } else {
+            _modelos[indiceModelo]->asignarTextura(_texturas[indiceTextura]);
+        }
     }
 
     /**

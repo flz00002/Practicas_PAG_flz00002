@@ -13,6 +13,7 @@
 #include "Camara.h"
 #include "Modelo.h"
 #include "Luz.h"
+#include "Textura.h"
 
 /**
 * Espacio de nombres para las prácticas de Programación de Aplicaciones Gráficas
@@ -38,13 +39,14 @@ namespace PAG
 
         std::vector<std::unique_ptr<Modelo>> _modelos; // Vector dinámico de modelos en la escena
         std::vector<Luz> _luces; // Colección de fuentes luminosas de la escena
+        std::vector<std::shared_ptr<Textura>> _texturas; // Biblioteca de texturas cargadas
 
         bool _modoAlambre = true; // Control de renderizado en alambre para visualizar geometrías sin iluminación
-
+        bool _usarTexturas = true; // Control global para mostrar/ocultar texturas en la escena
         float _colorBorrado[4]={0.2f,0.3f,0.3f,1.0f};
 
         // Método auxiliar para enviar los uniforms de un modelo y dibujarlo
-        void dibujarModelos(const glm::mat4& mProyeccion, const glm::mat4& mVision);
+        void dibujarModelos(const glm::mat4& mProyeccion, const glm::mat4& mVision, const std::string& subrutinaCalculo = "");
     public:
         virtual ~Renderer ();
         static Renderer& getInstancia ();
@@ -75,6 +77,13 @@ namespace PAG
         void eliminarLuz(size_t indice);
         std::vector<Luz>& getLuces() { return _luces; }
         void inicializarLucesPorDefecto();
+
+        // Gestión de biblioteca de texturas y asignación a modelos
+        void cargarTextura(const std::string& rutaArchivo);
+        void asignarTexturaAModelo(size_t indiceModelo, int indiceTextura); // -1 para quitar textura
+        std::vector<std::shared_ptr<Textura>>& getTexturas() { return _texturas; }
+        bool getUsarTexturas() const { return _usarTexturas; }
+        void setUsarTexturas(bool usar) { _usarTexturas = usar; }
 
         std::vector<std::unique_ptr<Modelo>>& getModelos() { return _modelos; } // Getter de los modelos
         bool getModoAlambre() const { return _modoAlambre; } // Consulta del modo alambre
