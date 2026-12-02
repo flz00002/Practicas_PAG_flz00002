@@ -18,7 +18,7 @@ static double ultimoX = 0.0, ultimoY = 0.0;
 static PAG::TipoMovimiento movimientoActivo = PAG::TipoMovimiento::ZOOM;
 
 // Buffer de caracteres estático para almacenar el nombre del shader en ImGui nativo
-static char nombreShaderBuf[256] = "pag05";
+static char nombreShaderBuf[256] = "pag06";
 
 // Buffers y estados globales para la ventana ImGui de Modelos 3D
 static char rutaModeloBuf[256] = "modelos/t-rex.obj"; // Buffer para escribir la ruta del archivo OBJ
@@ -26,6 +26,10 @@ static int modeloSeleccionadoIndex = 0; // Índice del modelo activo para aplica
 
 // Índice de la luz seleccionada en ImGui
 static int luzSeleccionadaIndex = 0;
+
+// Buffer para ruta de archivos PNG y selección de textura en ImGui
+static char rutaTexturaBuf[256] = "texturas/t-rex.png";
+static int texturaSeleccionadaIndex = 0;
 
 // Función aux para añadir mensajes al log
 void addLog(const std::string& msg) {
@@ -203,6 +207,7 @@ int main(){
     ImGui::CreateContext ();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    io.FontGlobalScale = 1.3f;
 
     ImGui_ImplGlfw_InitForOpenGL ( window, true );
     ImGui_ImplOpenGL3_Init ();
@@ -235,7 +240,7 @@ int main(){
 
     try {
         PAG::Renderer::getInstancia().creaShaderProgram (nombreShaderBuf);
-        addLog("Shaders 'pag05' cargados y compilados correctamente");
+        addLog("Shaders 'pag06' cargados y compilados correctamente");
     }catch (const std::exception& e) {
         addLog("[ERROR]"+std::string(e.what()));
     }
@@ -367,9 +372,27 @@ int main(){
         ImGui::SetNextWindowPos(ImVec2(420, 240), ImGuiCond_Once);
         ImGui::SetNextWindowSize(ImVec2(590, 340), ImGuiCond_Once);
         if (ImGui::Begin("Modelos 3D y Materiales")) {
-            bool modoAlambre = PAG::Renderer::getInstancia().getModoAlambre();
-            if (ImGui::Checkbox("Modo Alambre (Subrutina colorRojo vs colorSolido)", &modoAlambre)) {
-                PAG::Renderer::getInstancia().setModoAlambre(modoAlambre);
+            // [MODIFICADO P9]: Selector unificado de los 3 modos de visualización (Alambre / Sólido / Con Textura)
+            int modoVisualizacion = 0;
+            if (PAG::Renderer::getInstancia().getModoAlambre()) {
+                modoVisualizacion = 0;
+            } else if (!PAG::Renderer::getInstancia().getUsarTexturas()) {
+                modoVisualizacion = 1;
+            } else {
+                modoVisualizacion = 2;
+            }
+
+            const char* modosStr[] = { "Alambre (Wireframe)", "Solido (Solo Material)", "Solido con Texturas" };
+            if (ImGui::Combo("Modo Visualizacion", &modoVisualizacion, modosStr, IM_ARRAYSIZE(modosStr))) {
+                if (modoVisualizacion == 0) {
+                    PAG::Renderer::getInstancia().setModoAlambre(true);
+                } else if (modoVisualizacion == 1) {
+                    PAG::Renderer::getInstancia().setModoAlambre(false);
+                    PAG::Renderer::getInstancia().setUsarTexturas(false);
+                } else {
+                    PAG::Renderer::getInstancia().setModoAlambre(false);
+                    PAG::Renderer::getInstancia().setUsarTexturas(true);
+                }
             }
 
             ImGui::Separator();
@@ -436,6 +459,34 @@ int main(){
                         ImGui::ColorEdit3("Color Ambiente (Ka)", &mat.Ka.x);
                         ImGui::ColorEdit3("Color Especular (Ks)", &mat.Ks.x);
                         ImGui::SliderFloat("Brillo (Shininess)", &mat.shininess, 1.0f, 128.0f);
+                        ImGui::TreePop();
+                    }
+
+                    // Submenú para asignar o quitar texturas PNG al modelo seleccionado
+                    if (ImGui::TreeNode("Textura del Modelo")) {
+                        auto& texturas = PAG::Renderer::getInstancia().getTexturas();
+                        if (mod->tieneTextura()) {
+                            ImGui::Text("Textura actual: %s", mod->getMaterial().textura->getRuta().c_str());
+                            if (ImGui::Button("Quitar Textura del Modelo")) {
+                                PAG::Renderer::getInstancia().asignarTexturaAModelo(modeloSeleccionadoIndex, -1);
+                            }
+                        } else {
+                            ImGui::TextDisabled("Sin textura asignada (usa color difuso Kd)");
+                        }
+
+                        if (!texturas.empty()) {
+                            if (texturaSeleccionadaIndex >= static_cast<int>(texturas.size())) {
+                                texturaSeleccionadaIndex = static_cast<int>(texturas.size()) - 1;
+                            }
+                            std::vector<const char*> texPtr;
+                            for (const auto& t : texturas) texPtr.push_back(t->getRuta().c_str());
+
+                            ImGui::Combo("Biblioteca PNG", &texturaSeleccionadaIndex, texPtr.data(), static_cast<int>(texPtr.size()));
+                            ImGui::SameLine();
+                            if (ImGui::Button("Aplicar")) {
+                                PAG::Renderer::getInstancia().asignarTexturaAModelo(modeloSeleccionadoIndex, texturaSeleccionadaIndex);
+                            }
+                        }
                         ImGui::TreePop();
                     }
                 }
@@ -539,6 +590,26 @@ int main(){
             } else {
                 ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.0f, 1.0f), "No hay luces configuradas en la escena.");
             }
+        }
+        ImGui::End();
+
+        // Ventana ImGui para cargar archivos de imagen PNG a la biblioteca de texturas
+        ImGui::SetNextWindowPos(ImVec2(840, 560), ImGuiCond_Once);
+        ImGui::SetNextWindowSize(ImVec2(430, 140), ImGuiCond_Once);
+        if (ImGui::Begin("Gestor de Texturas (PNG)")) {
+            ImGui::InputText("##rutaPNG", rutaTexturaBuf, sizeof(rutaTexturaBuf));
+            ImGui::SameLine();
+            if (ImGui::Button("Cargar PNG")) {
+                try {
+                    PAG::Renderer::getInstancia().cargarTextura(rutaTexturaBuf);
+                    addLog("Textura PNG cargada: " + std::string(rutaTexturaBuf));
+                } catch (const std::exception& e) {
+                    addLog("[ERROR TEXTURA]: " + std::string(e.what()));
+                }
+            }
+
+            auto& texturas = PAG::Renderer::getInstancia().getTexturas();
+            ImGui::Text("Texturas en memoria: %zu", texturas.size());
         }
         ImGui::End();
 
